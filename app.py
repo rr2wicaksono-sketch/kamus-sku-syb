@@ -62,6 +62,15 @@ def format_isi_produk(items):
             parts.append(f"{qty} {unit} , {name}")
     return " + ".join(parts)
 
+def split_variasi_dan_isi(display_name):
+    text = str(display_name or "").strip()
+    if "|" in text:
+        parts = text.split("|", 1)
+        variasi = parts[0].strip() if parts[0].strip() else "-"
+        isi = parts[1].strip() if parts[1].strip() else "-"
+        return variasi, isi
+    return "-", text if text else "-"
+
 @st.cache_data(ttl=300)
 def get_all_skus_cached():
     res = supabase.table("skus").select("sku_code, display_name, barcode").order("sku_code").limit(5000).execute()
@@ -88,7 +97,6 @@ def get_satuan_options():
             disp_name = item['display_name'].strip()
             bc = str(item.get('barcode') or "").strip()
             
-            # Format label: "PFF - PUFF APLICATION" agar mudah dicari berdasarkan kode maupun nama
             option_label = f"{s_code} - {disp_name}"
             options.append(option_label)
             
@@ -198,6 +206,7 @@ with tab1:
                     sku_code = item['sku_code']
                     display_name = item['display_name']
                     barcode_master = str(item.get('barcode') or "").strip()
+                    variasi_text, isi_produk_text = split_variasi_dan_isi(display_name)
                     
                     with st.expander(f"📦 **{sku_code}** - {display_name}", expanded=True if len(all_matches) <= 3 else False):
                         st.markdown(
@@ -230,7 +239,8 @@ with tab1:
                         else:
                             st.write("**Barcode:** `-`")
                             
-                        st.write(f"**Variasi / Isi Produk:** {display_name}")
+                        st.write(f"**Variasi:** {variasi_text}")
+                        st.write(f"**Isi Produk:** {isi_produk_text}")
                         
                         if comp_rows:
                             st.write("**Rincian / Komposisi Produk:**")
@@ -256,21 +266,23 @@ with tab2:
     all_skus_data = get_all_skus_cached()
 
     if all_skus_data:
-        raw_data = [
-            {
-                "Kode SKU": item["sku_code"], 
-                "Variasi / Isi Produk": item["display_name"], 
+        raw_data = []
+        for item in all_skus_data:
+            v_txt, i_txt = split_variasi_dan_isi(item["display_name"])
+            raw_data.append({
+                "Kode SKU": item["sku_code"],
+                "Variasi": v_txt,
+                "Isi Produk": i_txt,
                 "Barcode": item.get("barcode") or "-"
-            } 
-            for item in all_skus_data
-        ]
+            })
         df_skus = pd.DataFrame(raw_data)
         
         filter_text = st.text_input("🔎 Filter daftar (cari kode / variasi / isi produk / barcode):", "").strip()
         if filter_text:
             df_filt = df_skus[
                 df_skus['Kode SKU'].str.contains(filter_text, case=False, na=False, regex=False) |
-                df_skus['Variasi / Isi Produk'].str.contains(filter_text, case=False, na=False, regex=False) |
+                df_skus['Variasi'].str.contains(filter_text, case=False, na=False, regex=False) |
+                df_skus['Isi Produk'].str.contains(filter_text, case=False, na=False, regex=False) |
                 df_skus['Barcode'].str.contains(filter_text, case=False, na=False, regex=False)
             ]
             st.dataframe(df_filt, use_container_width=True, hide_index=True, height=480)
@@ -462,9 +474,11 @@ with tab4:
             else:
                 sku_info = sku_res.data[0]
                 comps_info = supabase.table("sku_components").select("*").eq("parent_sku", selected_sku).execute().data
+                v_ex, i_ex = split_variasi_dan_isi(sku_info['display_name'])
                 
                 st.info(f"📌 **Detail SKU Terpilih:** {sku_info['sku_code']}")
-                st.write(f"**Variasi / Isi Produk:** {sku_info['display_name']}")
+                st.write(f"**Variasi:** {v_ex}")
+                st.write(f"**Isi Produk:** {i_ex}")
                 if sku_info.get('barcode'):
                     st.write(f"**Barcode:** {sku_info['barcode']}")
                 
