@@ -5,6 +5,43 @@ from supabase import create_client, Client
 
 st.set_page_config(page_title="Kamus SKU SYB", page_icon="📦", layout="centered")
 
+# CSS Sticky Header untuk Judul, Tab Menu, dan Blok Pencarian Tab 1
+st.markdown("""
+<style>
+/* Membuat Judul Utama menempel di atas saat scroll */
+div[data-testid="stAppViewContainer"] .block-container div[data-testid="stVerticalBlock"] > div:has(h1) {
+    position: sticky;
+    top: 2.85rem;
+    z-index: 998;
+    background-color: #0e1117;
+    padding-top: 0.4rem;
+    padding-bottom: 0.2rem;
+}
+
+/* Membuat baris Tab Menu menempel tepat di bawah judul */
+div[data-testid="stTabs"] > div[role="tablist"] {
+    position: sticky;
+    top: 6.4rem;
+    z-index: 997;
+    background-color: #0e1117;
+    padding-top: 0.3rem;
+    padding-bottom: 0.3rem;
+    border-bottom: 1px solid #262730;
+}
+
+/* Membuat blok kolom pencarian (Produk 1, 2, 3 & Reset) di Tab 1 menempel di bawah Tab Menu */
+div[data-testid="stVerticalBlock"]:has(> div > div[data-testid="stMarkdownContainer"] #sticky-search-anchor) {
+    position: sticky;
+    top: 9.1rem;
+    z-index: 996;
+    background-color: #0e1117;
+    padding-top: 0.4rem;
+    padding-bottom: 0.7rem;
+    border-bottom: 1px solid #262730;
+}
+</style>
+""", unsafe_allow_html=True)
+
 ADMIN_PASSWORD = "admin123"
 
 SUPABASE_URL = "https://cswevaxdtjnkakppsowx.supabase.co"
@@ -130,35 +167,38 @@ def reset_search_fields():
     st.session_state["search_q2"] = ""
     st.session_state["search_q3"] = ""
 
-# --- TAB 1: CARI SKU (MULTI-FILTER PRODUK 1, 2, 3) ---
+# --- TAB 1: CARI SKU (MULTI-FILTER PRODUK 1, 2, 3 STICKY) ---
 with tab1:
-    st.write("Cari berdasarkan **Kode SKU**, **Barcode**, **Variasi**, atau kombinasi **Isi / Nama Produk**.")
-    
-    col_q1, col_reset = st.columns([5, 1])
-    with col_q1:
-        query_1 = st.text_input(
-            "Kata Kunci / Produk 1:", 
-            placeholder="Contoh: SYB001, BPO67, atau TONER BADAN COKLAT...", 
-            key="search_q1"
-        ).strip()
-    with col_reset:
-        st.write(" ")
-        st.write(" ")
-        st.button("🔄 Reset", key="btn_reset_search", on_click=reset_search_fields, use_container_width=True)
+    # Kontainer khusus Sticky Search Bar agar tetap terlihat saat scroll hasil ke bawah
+    with st.container():
+        st.markdown("<div id='sticky-search-anchor'></div>", unsafe_allow_html=True)
+        st.write("Cari berdasarkan **Kode SKU**, **Barcode**, **Variasi**, atau kombinasi **Isi / Nama Produk**.")
+        
+        col_q1, col_reset = st.columns([5, 1])
+        with col_q1:
+            query_1 = st.text_input(
+                "Kata Kunci / Produk 1:", 
+                placeholder="Contoh: SYB001, BPO67, atau TONER BADAN COKLAT...", 
+                key="search_q1"
+            ).strip()
+        with col_reset:
+            st.write(" ")
+            st.write(" ")
+            st.button("🔄 Reset", key="btn_reset_search", on_click=reset_search_fields, use_container_width=True)
 
-    col_q2, col_q3 = st.columns(2)
-    with col_q2:
-        query_2 = st.text_input(
-            "Produk 2 (Opsional):", 
-            placeholder="Filter tambahan produk ke-2...", 
-            key="search_q2"
-        ).strip()
-    with col_q3:
-        query_3 = st.text_input(
-            "Produk 3 (Opsional):", 
-            placeholder="Filter tambahan produk ke-3...", 
-            key="search_q3"
-        ).strip()
+        col_q2, col_q3 = st.columns(2)
+        with col_q2:
+            query_2 = st.text_input(
+                "Produk 2 (Opsional):", 
+                placeholder="Filter tambahan produk ke-2...", 
+                key="search_q2"
+            ).strip()
+        with col_q3:
+            query_3 = st.text_input(
+                "Produk 3 (Opsional):", 
+                placeholder="Filter tambahan produk ke-3...", 
+                key="search_q3"
+            ).strip()
 
     active_queries = [q for q in [query_1, query_2, query_3] if q]
 
@@ -191,7 +231,6 @@ with tab1:
             
             st.success(f"Ditemukan **{len(all_matches)}** hasil pencarian untuk: **{label_query}**")
             
-            # Tanpa kotak scroll dalam (height=550) agar menggunakan scroll halaman utama browser dan tidak pernah mentok/terpotong
             for item in all_matches:
                 sku_code = item['sku_code']
                 display_name = item['display_name']
