@@ -5,15 +5,6 @@ from supabase import create_client, Client
 
 st.set_page_config(page_title="Kamus SKU SYB", page_icon="📦", layout="centered")
 
-# CSS tambahan agar area dalam kotak scroll punya ruang kosong di bawah (anti terpotong saat expander dibuka)
-st.markdown("""
-<style>
-div[data-testid="stVerticalBlockBorderWrapper"] > div {
-    padding-bottom: 160px !important;
-}
-</style>
-""", unsafe_allow_html=True)
-
 ADMIN_PASSWORD = "admin123"
 
 SUPABASE_URL = "https://cswevaxdtjnkakppsowx.supabase.co"
@@ -200,55 +191,53 @@ with tab1:
             
             st.success(f"Ditemukan **{len(all_matches)}** hasil pencarian untuk: **{label_query}**")
             
-            with st.container(height=550, border=True):
-                for item in all_matches:
-                    sku_code = item['sku_code']
-                    display_name = item['display_name']
-                    barcode_master = str(item.get('barcode') or "").strip()
-                    variasi_text, isi_produk_text = split_variasi_dan_isi(display_name)
-                    
-                    with st.expander(f"📦 **{sku_code}** - {display_name}", expanded=True if len(all_matches) <= 3 else False):
-                        st.markdown(
-                            f"**Kode SKU:** <span style='background-color: #FFE600; color: #000000; font-weight: bold; padding: 2px 8px; border-radius: 4px; font-size: 1.05em;'>{sku_code}</span>",
-                            unsafe_allow_html=True
-                        )
-                        
-                        comps = comps_by_parent.get(sku_code, [])
-                        
-                        comp_rows = []
-                        comp_barcodes = []
-                        for c in comps:
-                            c_sku = str(c.get('child_sku') or "").strip()
-                            c_bc = str(c.get('barcode') or "").strip()
-                            if not c_bc and c_sku.upper() in barcode_lookup:
-                                c_bc = barcode_lookup[c_sku.upper()]
-                            if c_bc and c_bc not in comp_barcodes:
-                                comp_barcodes.append(c_bc)
-                            comp_rows.append({
-                                "QTY": c.get('qty', 1),
-                                "SKU Satuan": c_sku if c_sku else "-",
-                                "Nama Produk": c.get('product_name', '-'),
-                                "Barcode": c_bc if c_bc else "-"
-                            })
-                        
-                        if barcode_master:
-                            st.write(f"**Barcode:** `{barcode_master}`")
-                        elif comp_barcodes:
-                            st.write(f"**Barcode Produk:** `{' | '.join(comp_barcodes)}`")
-                        else:
-                            st.write("**Barcode:** `-`")
-                            
-                        st.write(f"**Variasi:** {variasi_text}")
-                        st.write(f"**Isi Produk:** {isi_produk_text}")
-                        
-                        if comp_rows:
-                            st.write("**Rincian / Komposisi Produk:**")
-                            df_comp = pd.DataFrame(comp_rows)
-                            st.table(df_comp[["QTY", "SKU Satuan", "Nama Produk", "Barcode"]])
-                        else:
-                            st.info("SKU ini tidak memiliki rincian komponen bundling tambahan.")
+            # Tanpa kotak scroll dalam (height=550) agar menggunakan scroll halaman utama browser dan tidak pernah mentok/terpotong
+            for item in all_matches:
+                sku_code = item['sku_code']
+                display_name = item['display_name']
+                barcode_master = str(item.get('barcode') or "").strip()
+                variasi_text, isi_produk_text = split_variasi_dan_isi(display_name)
                 
-                st.markdown("<div style='height: 150px;'></div>", unsafe_allow_html=True)
+                with st.expander(f"📦 **{sku_code}** - {display_name}", expanded=True if len(all_matches) <= 3 else False):
+                    st.markdown(
+                        f"**Kode SKU:** <span style='background-color: #FFE600; color: #000000; font-weight: bold; padding: 2px 8px; border-radius: 4px; font-size: 1.05em;'>{sku_code}</span>",
+                        unsafe_allow_html=True
+                    )
+                    
+                    comps = comps_by_parent.get(sku_code, [])
+                    
+                    comp_rows = []
+                    comp_barcodes = []
+                    for c in comps:
+                        c_sku = str(c.get('child_sku') or "").strip()
+                        c_bc = str(c.get('barcode') or "").strip()
+                        if not c_bc and c_sku.upper() in barcode_lookup:
+                            c_bc = barcode_lookup[c_sku.upper()]
+                        if c_bc and c_bc not in comp_barcodes:
+                            comp_barcodes.append(c_bc)
+                        comp_rows.append({
+                            "QTY": c.get('qty', 1),
+                            "SKU Satuan": c_sku if c_sku else "-",
+                            "Nama Produk": c.get('product_name', '-'),
+                            "Barcode": c_bc if c_bc else "-"
+                        })
+                    
+                    if barcode_master:
+                        st.write(f"**Barcode:** `{barcode_master}`")
+                    elif comp_barcodes:
+                        st.write(f"**Barcode Produk:** `{' | '.join(comp_barcodes)}`")
+                    else:
+                        st.write("**Barcode:** `-`")
+                        
+                    st.write(f"**Variasi:** {variasi_text}")
+                    st.write(f"**Isi Produk:** {isi_produk_text}")
+                    
+                    if comp_rows:
+                        st.write("**Rincian / Komposisi Produk:**")
+                        df_comp = pd.DataFrame(comp_rows)
+                        st.table(df_comp[["QTY", "SKU Satuan", "Nama Produk", "Barcode"]])
+                    else:
+                        st.info("SKU ini tidak memiliki rincian komponen bundling tambahan.")
         else:
             st.error(f"Tidak ditemukan data SKU atau paket bundling yang memuat kombinasi: **{label_query}**")
 
@@ -297,7 +286,6 @@ with tab3:
         
     f_ver = st.session_state["tab3_form_ver"]
     
-    # Tampilkan notifikasi sukses jika baru saja menyimpan SKU
     flash_t3 = st.session_state.pop("flash_msg_tab3", None)
     if flash_t3:
         st.success(f"✅ {flash_t3}")
@@ -325,7 +313,6 @@ with tab3:
         suggested_sku = generate_next_sku(prefix)
         
         st.info(f"Saran Kode SKU Otomatis (Mengisi Urutan Kosong / Terbaru): **{suggested_sku}**")
-        # Hanya kolom ini yang otomatis terisi saran SKU terbaru
         new_sku = st.text_input(
             "Kode SKU Utama*", 
             value=suggested_sku, 
@@ -381,7 +368,7 @@ with tab3:
             st.subheader("📦 Komposisi Produk Bundling (Max 7 Item)")
             
             items_input = []
-            with st.container(height=420, border=True):
+            with st.container(border=True):
                 for i in range(1, 8):
                     is_req = "(Wajib)" if i == 1 else "(Opsional)"
                     st.write(f"**Produk {i} {is_req}:**")
@@ -578,7 +565,7 @@ with tab4:
                     st.write("**Edit Komposisi Produk (1 s/d 7):**")
                     
                     edit_items = []
-                    with st.container(height=420, border=True):
+                    with st.container(border=True):
                         for i in range(1, 8):
                             existing_comp = comps_info[i-1] if i <= len(comps_info) else {}
                             
