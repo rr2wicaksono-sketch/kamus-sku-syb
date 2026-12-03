@@ -133,9 +133,9 @@ def reset_search_fields():
 
 # --- TAB 1: CARI SKU ---
 with tab1:
-    # Seluruh bagian pencarian + status hasil masuk ke blok ini agar terkunci diam di atas
+    # Blok 1 set yang terkunci diam di atas (Teks petunjuk + Produk 1-3 + Reset + Banner hasil)
     with st.container():
-        st.markdown("<span id='sticky-tab1-header'></span>", unsafe_allow_html=True)
+        st.markdown("<span id='fixed-tab1-header'></span>", unsafe_allow_html=True)
         st.write("Cari berdasarkan **Kode SKU**, **Barcode**, **Variasi**, atau kombinasi **Isi / Nama Produk**.")
         
         col_q1, col_reset = st.columns([5, 1])
@@ -198,57 +198,60 @@ with tab1:
             else:
                 st.error(f"Tidak ditemukan data SKU atau paket bundling yang memuat kombinasi: **{label_query}**")
 
-    # Daftar kartu hasil di bawah ini yang ikut ter-scroll
-    if active_queries and all_matches:
-        for item in all_matches:
-            sku_code = item['sku_code']
-            display_name = item['display_name']
-            barcode_master = str(item.get('barcode') or "").strip()
-            variasi_text, isi_produk_text = split_variasi_dan_isi(display_name)
-            
-            with st.expander(f"📦 **{sku_code}** - {display_name}", expanded=True if len(all_matches) <= 3 else False):
-                st.markdown(
-                    f"**Kode SKU:** <span style='background-color: #FFE600; color: #000000; font-weight: bold; padding: 2px 8px; border-radius: 4px; font-size: 1.05em;'>{sku_code}</span>",
-                    unsafe_allow_html=True
-                )
+    # Kontainer daftar kartu hasil di bawah blok tetap
+    with st.container():
+        st.markdown("<span id='scrollable-tab1-results'></span>", unsafe_allow_html=True)
+        if active_queries and all_matches:
+            for item in all_matches:
+                sku_code = item['sku_code']
+                display_name = item['display_name']
+                barcode_master = str(item.get('barcode') or "").strip()
+                variasi_text, isi_produk_text = split_variasi_dan_isi(display_name)
                 
-                comps = comps_by_parent.get(sku_code, [])
-                
-                comp_rows = []
-                comp_barcodes = []
-                for c in comps:
-                    c_sku = str(c.get('child_sku') or "").strip()
-                    c_bc = str(c.get('barcode') or "").strip()
-                    if not c_bc and c_sku.upper() in barcode_lookup:
-                        c_bc = barcode_lookup[c_sku.upper()]
-                    if c_bc and c_bc not in comp_barcodes:
-                        comp_barcodes.append(c_bc)
-                    comp_rows.append({
-                        "QTY": c.get('qty', 1),
-                        "SKU Satuan": c_sku if c_sku else "-",
-                        "Nama Produk": c.get('product_name', '-'),
-                        "Barcode": c_bc if c_bc else "-"
-                    })
-                
-                if barcode_master:
-                    st.write(f"**Barcode:** `{barcode_master}`")
-                elif comp_barcodes:
-                    st.write(f"**Barcode Produk:** `{' | '.join(comp_barcodes)}`")
-                else:
-                    st.write("**Barcode:** `-`")
+                with st.expander(f"📦 **{sku_code}** - {display_name}", expanded=True if len(all_matches) <= 3 else False):
+                    st.markdown(
+                        f"**Kode SKU:** <span style='background-color: #FFE600; color: #000000; font-weight: bold; padding: 2px 8px; border-radius: 4px; font-size: 1.05em;'>{sku_code}</span>",
+                        unsafe_allow_html=True
+                    )
                     
-                st.write(f"**Variasi:** {variasi_text}")
-                st.write(f"**Isi Produk:** {isi_produk_text}")
-                
-                if comp_rows:
-                    st.write("**Rincian / Komposisi Produk:**")
-                    df_comp = pd.DataFrame(comp_rows)
-                    st.table(df_comp[["QTY", "SKU Satuan", "Nama Produk", "Barcode"]])
-                else:
-                    st.info("SKU ini tidak memiliki rincian komponen bundling tambahan.")
+                    comps = comps_by_parent.get(sku_code, [])
+                    
+                    comp_rows = []
+                    comp_barcodes = []
+                    for c in comps:
+                        c_sku = str(c.get('child_sku') or "").strip()
+                        c_bc = str(c.get('barcode') or "").strip()
+                        if not c_bc and c_sku.upper() in barcode_lookup:
+                            c_bc = barcode_lookup[c_sku.upper()]
+                        if c_bc and c_bc not in comp_barcodes:
+                            comp_barcodes.append(c_bc)
+                        comp_rows.append({
+                            "QTY": c.get('qty', 1),
+                            "SKU Satuan": c_sku if c_sku else "-",
+                            "Nama Produk": c.get('product_name', '-'),
+                            "Barcode": c_bc if c_bc else "-"
+                        })
+                    
+                    if barcode_master:
+                        st.write(f"**Barcode:** `{barcode_master}`")
+                    elif comp_barcodes:
+                        st.write(f"**Barcode Produk:** `{' | '.join(comp_barcodes)}`")
+                    else:
+                        st.write("**Barcode:** `-`")
+                        
+                    st.write(f"**Variasi:** {variasi_text}")
+                    st.write(f"**Isi Produk:** {isi_produk_text}")
+                    
+                    if comp_rows:
+                        st.write("**Rincian / Komposisi Produk:**")
+                        df_comp = pd.DataFrame(comp_rows)
+                        st.table(df_comp[["QTY", "SKU Satuan", "Nama Produk", "Barcode"]])
+                    else:
+                        st.info("SKU ini tidak memiliki rincian komponen bundling tambahan.")
 
 # --- TAB 2: DAFTAR SEMUA SKU ---
 with tab2:
+    st.markdown("<span id='tab2-top-anchor'></span>", unsafe_allow_html=True)
     col_t2_1, col_t2_2 = st.columns([4, 1])
     with col_t2_1:
         st.subheader("📖 Dictionary Semua SKU")
@@ -285,6 +288,7 @@ with tab2:
 
 # --- TAB 3: TAMBAH SKU BARU ---
 with tab3:
+    st.markdown("<span id='tab3-top-anchor'></span>", unsafe_allow_html=True)
     st.subheader("➕ Input SKU Master / Bundling Baru")
     
     if "tab3_form_ver" not in st.session_state:
@@ -460,6 +464,7 @@ with tab3:
 
 # --- TAB 4: EDIT & HAPUS SKU ---
 with tab4:
+    st.markdown("<span id='tab4-top-anchor'></span>", unsafe_allow_html=True)
     st.subheader("✏️ Edit / 🗑️ Hapus SKU")
     
     flash_t4 = st.session_state.pop("flash_msg_tab4", None)
@@ -651,66 +656,96 @@ with tab4:
                             except Exception as e:
                                 st.error(f"Gagal memperbarui data: {e}")
 
-# Script pengunci posisi (Sticky) seluruh bagian atas: Judul + Tab Menu + Kotak Pencarian Tab 1
+# Pengunci permanen (position: fixed) untuk 1 set blok atas: Judul + Tab Menu + Seluruh Blok Pencarian Tab 1
 components.html("""
 <script>
 (function() {
     const doc = window.parent.document;
 
-    function lockTopSections() {
+    function lockFullTopSet() {
         const bgColor = window.parent.getComputedStyle(doc.body).backgroundColor || "#0e1117";
+        const mainBlock = doc.querySelector('section[data-testid="stMain"] .block-container') || doc.querySelector('.block-container');
+        if (!mainBlock) return;
+
+        const rect = mainBlock.getBoundingClientRect();
         const topHeader = doc.querySelector('header[data-testid="stHeader"]');
-        const headerBottom = topHeader ? topHeader.getBoundingClientRect().height : 46;
+        const headerH = topHeader ? topHeader.getBoundingClientRect().height : 46;
 
-        // 1. Kunci Judul Utama
+        let currentY = headerH;
+
+        // 1. Kunci Judul Utama (position: fixed)
         const titleEl = doc.querySelector('h1');
-        const titleWrapper = titleEl ? titleEl.closest('div[data-testid="stElementContainer"]') : null;
-        let currentTop = headerBottom;
-
-        if (titleWrapper) {
-            titleWrapper.style.position = "sticky";
-            titleWrapper.style.top = currentTop + "px";
-            titleWrapper.style.zIndex = "998";
-            titleWrapper.style.backgroundColor = bgColor;
-            titleWrapper.style.paddingTop = "6px";
-            titleWrapper.style.paddingBottom = "4px";
-            currentTop += titleWrapper.getBoundingClientRect().height;
+        const titleBox = titleEl ? titleEl.closest('div[data-testid="stElementContainer"]') : null;
+        if (titleBox) {
+            titleBox.style.position = "fixed";
+            titleBox.style.top = currentY + "px";
+            titleBox.style.left = rect.left + "px";
+            titleBox.style.width = rect.width + "px";
+            titleBox.style.zIndex = "1002";
+            titleBox.style.backgroundColor = bgColor;
+            titleBox.style.paddingTop = "6px";
+            titleBox.style.paddingBottom = "4px";
+            currentY += titleBox.getBoundingClientRect().height;
         }
 
-        // 2. Kunci Baris Tab Menu
+        // 2. Kunci Baris Tab Menu (position: fixed)
         const tabList = doc.querySelector('div[data-testid="stTabs"] div[role="tablist"]');
         if (tabList) {
-            tabList.style.position = "sticky";
-            tabList.style.top = currentTop + "px";
-            tabList.style.zIndex = "997";
+            tabList.style.position = "fixed";
+            tabList.style.top = currentY + "px";
+            tabList.style.left = rect.left + "px";
+            tabList.style.width = rect.width + "px";
+            tabList.style.zIndex = "1001";
             tabList.style.backgroundColor = bgColor;
             tabList.style.paddingTop = "4px";
             tabList.style.paddingBottom = "4px";
             tabList.style.borderBottom = "1px solid #262730";
-            currentTop += tabList.getBoundingClientRect().height;
+            currentY += tabList.getBoundingClientRect().height;
         }
 
-        // 3. Kunci Seluruh Blok Pencarian Tab 1 (Teks, Produk 1-3, Reset, & Banner Ditemukan)
-        const anchor = doc.getElementById('sticky-tab1-header');
-        if (anchor) {
-            const searchBlock = anchor.closest('div[data-testid="stVerticalBlock"]');
-            if (searchBlock) {
-                searchBlock.style.position = "sticky";
-                searchBlock.style.top = currentTop + "px";
-                searchBlock.style.zIndex = "996";
-                searchBlock.style.backgroundColor = bgColor;
-                searchBlock.style.paddingTop = "8px";
-                searchBlock.style.paddingBottom = "10px";
-                searchBlock.style.borderBottom = "1px solid #262730";
+        // Cek apakah Tab 1 ("Cari SKU") sedang aktif
+        const firstTab = doc.querySelector('div[data-testid="stTabs"] button[role="tab"]');
+        const isTab1Active = firstTab && firstTab.getAttribute("aria-selected") === "true";
+
+        const anchor = doc.getElementById('fixed-tab1-header');
+        const searchBlock = anchor ? anchor.closest('div[data-testid="stVerticalBlock"]') : null;
+        const resultsAnchor = doc.getElementById('scrollable-tab1-results');
+        const resultsBlock = resultsAnchor ? resultsAnchor.closest('div[data-testid="stVerticalBlock"]') : null;
+
+        if (isTab1Active && searchBlock) {
+            // 3. Kunci Seluruh Blok Pencarian Tab 1 + Banner Ditemukan (position: fixed)
+            searchBlock.style.position = "fixed";
+            searchBlock.style.top = currentY + "px";
+            searchBlock.style.left = rect.left + "px";
+            searchBlock.style.width = rect.width + "px";
+            searchBlock.style.zIndex = "1000";
+            searchBlock.style.backgroundColor = bgColor;
+            searchBlock.style.paddingTop = "8px";
+            searchBlock.style.paddingBottom = "12px";
+            searchBlock.style.borderBottom = "1px solid #262730";
+            currentY += searchBlock.getBoundingClientRect().height;
+
+            // Beri jarak atas pada kartu hasil agar mulai tepat di bawah blok yang dikunci
+            if (resultsBlock) {
+                resultsBlock.style.marginTop = (currentY - headerH + 8) + "px";
             }
+        } else {
+            // Pada Tab 2, 3, 4: beri jarak atas agar konten mulai tepat di bawah Tab Menu
+            ['tab2-top-anchor', 'tab3-top-anchor', 'tab4-top-anchor'].forEach(id => {
+                const el = doc.getElementById(id);
+                const blk = el ? el.closest('div[data-testid="stVerticalBlock"]') : null;
+                if (blk) {
+                    blk.style.marginTop = (currentY - headerH + 10) + "px";
+                }
+            });
         }
     }
 
-    lockTopSections();
-    setTimeout(lockTopSections, 300);
-    setTimeout(lockTopSections, 1000);
-    window.parent.addEventListener('resize', lockTopSections);
-    window.parent.addEventListener('scroll', lockTopSections, { passive: true });
+    lockFullTopSet();
+    const obs = new MutationObserver(lockFullTopSet);
+    obs.observe(doc.body, { childList: true, subtree: true, attributes: true });
+    window.parent.addEventListener('resize', lockFullTopSet);
+    window.parent.addEventListener('scroll', lockFullTopSet, { passive: true });
 })();
 </script>
 """, height=0, width=0)
