@@ -1,46 +1,10 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import pandas as pd
 import re
 from supabase import create_client, Client
 
 st.set_page_config(page_title="Kamus SKU SYB", page_icon="📦", layout="centered")
-
-# CSS Sticky Header untuk Judul, Tab Menu, dan Blok Pencarian Tab 1
-st.markdown("""
-<style>
-/* Membuat Judul Utama menempel di atas saat scroll */
-div[data-testid="stAppViewContainer"] .block-container div[data-testid="stVerticalBlock"] > div:has(h1) {
-    position: sticky;
-    top: 2.85rem;
-    z-index: 998;
-    background-color: #0e1117;
-    padding-top: 0.4rem;
-    padding-bottom: 0.2rem;
-}
-
-/* Membuat baris Tab Menu menempel tepat di bawah judul */
-div[data-testid="stTabs"] > div[role="tablist"] {
-    position: sticky;
-    top: 6.4rem;
-    z-index: 997;
-    background-color: #0e1117;
-    padding-top: 0.3rem;
-    padding-bottom: 0.3rem;
-    border-bottom: 1px solid #262730;
-}
-
-/* Membuat blok kolom pencarian (Produk 1, 2, 3 & Reset) di Tab 1 menempel di bawah Tab Menu */
-div[data-testid="stVerticalBlock"]:has(> div > div[data-testid="stMarkdownContainer"] #sticky-search-anchor) {
-    position: sticky;
-    top: 9.1rem;
-    z-index: 996;
-    background-color: #0e1117;
-    padding-top: 0.4rem;
-    padding-bottom: 0.7rem;
-    border-bottom: 1px solid #262730;
-}
-</style>
-""", unsafe_allow_html=True)
 
 ADMIN_PASSWORD = "admin123"
 
@@ -167,11 +131,11 @@ def reset_search_fields():
     st.session_state["search_q2"] = ""
     st.session_state["search_q3"] = ""
 
-# --- TAB 1: CARI SKU (MULTI-FILTER PRODUK 1, 2, 3 STICKY) ---
+# --- TAB 1: CARI SKU ---
 with tab1:
-    # Kontainer khusus Sticky Search Bar agar tetap terlihat saat scroll hasil ke bawah
+    # Seluruh bagian pencarian + status hasil masuk ke blok ini agar terkunci diam di atas
     with st.container():
-        st.markdown("<div id='sticky-search-anchor'></div>", unsafe_allow_html=True)
+        st.markdown("<span id='sticky-tab1-header'></span>", unsafe_allow_html=True)
         st.write("Cari berdasarkan **Kode SKU**, **Barcode**, **Variasi**, atau kombinasi **Isi / Nama Produk**.")
         
         col_q1, col_reset = st.columns([5, 1])
@@ -200,85 +164,88 @@ with tab1:
                 key="search_q3"
             ).strip()
 
-    active_queries = [q for q in [query_1, query_2, query_3] if q]
+        active_queries = [q for q in [query_1, query_2, query_3] if q]
+        all_matches = []
+        label_query = ""
 
-    if active_queries:
-        all_skus_cached = get_all_skus_cached()
-        all_comps_cached = get_all_components_cached()
-        sku_dict = {item['sku_code']: item for item in all_skus_cached}
-        
-        comps_by_parent = {}
-        for c in all_comps_cached:
-            p_sku = c['parent_sku']
-            comps_by_parent.setdefault(p_sku, []).append(c)
-
-        exact_single = None
-        if len(active_queries) == 1:
-            q_up = active_queries[0].upper()
-            if q_up in sku_dict:
-                exact_single = {q_up}
-
-        if exact_single:
-            matched_skus = exact_single
-        else:
-            result_sets = [filter_skus_in_memory(q, all_skus_cached, all_comps_cached) for q in active_queries]
-            matched_skus = set.intersection(*result_sets) if result_sets else set()
-
-        label_query = " + ".join([f"'{q}'" for q in active_queries])
-
-        if matched_skus:
-            all_matches = sorted([sku_dict[s] for s in matched_skus if s in sku_dict], key=lambda x: x['sku_code'])
+        if active_queries:
+            all_skus_cached = get_all_skus_cached()
+            all_comps_cached = get_all_components_cached()
+            sku_dict = {item['sku_code']: item for item in all_skus_cached}
             
-            st.success(f"Ditemukan **{len(all_matches)}** hasil pencarian untuk: **{label_query}**")
+            comps_by_parent = {}
+            for c in all_comps_cached:
+                p_sku = c['parent_sku']
+                comps_by_parent.setdefault(p_sku, []).append(c)
+
+            exact_single = None
+            if len(active_queries) == 1:
+                q_up = active_queries[0].upper()
+                if q_up in sku_dict:
+                    exact_single = {q_up}
+
+            if exact_single:
+                matched_skus = exact_single
+            else:
+                result_sets = [filter_skus_in_memory(q, all_skus_cached, all_comps_cached) for q in active_queries]
+                matched_skus = set.intersection(*result_sets) if result_sets else set()
+
+            label_query = " + ".join([f"'{q}'" for q in active_queries])
+
+            if matched_skus:
+                all_matches = sorted([sku_dict[s] for s in matched_skus if s in sku_dict], key=lambda x: x['sku_code'])
+                st.success(f"Ditemukan **{len(all_matches)}** hasil pencarian untuk: **{label_query}**")
+            else:
+                st.error(f"Tidak ditemukan data SKU atau paket bundling yang memuat kombinasi: **{label_query}**")
+
+    # Daftar kartu hasil di bawah ini yang ikut ter-scroll
+    if active_queries and all_matches:
+        for item in all_matches:
+            sku_code = item['sku_code']
+            display_name = item['display_name']
+            barcode_master = str(item.get('barcode') or "").strip()
+            variasi_text, isi_produk_text = split_variasi_dan_isi(display_name)
             
-            for item in all_matches:
-                sku_code = item['sku_code']
-                display_name = item['display_name']
-                barcode_master = str(item.get('barcode') or "").strip()
-                variasi_text, isi_produk_text = split_variasi_dan_isi(display_name)
+            with st.expander(f"📦 **{sku_code}** - {display_name}", expanded=True if len(all_matches) <= 3 else False):
+                st.markdown(
+                    f"**Kode SKU:** <span style='background-color: #FFE600; color: #000000; font-weight: bold; padding: 2px 8px; border-radius: 4px; font-size: 1.05em;'>{sku_code}</span>",
+                    unsafe_allow_html=True
+                )
                 
-                with st.expander(f"📦 **{sku_code}** - {display_name}", expanded=True if len(all_matches) <= 3 else False):
-                    st.markdown(
-                        f"**Kode SKU:** <span style='background-color: #FFE600; color: #000000; font-weight: bold; padding: 2px 8px; border-radius: 4px; font-size: 1.05em;'>{sku_code}</span>",
-                        unsafe_allow_html=True
-                    )
+                comps = comps_by_parent.get(sku_code, [])
+                
+                comp_rows = []
+                comp_barcodes = []
+                for c in comps:
+                    c_sku = str(c.get('child_sku') or "").strip()
+                    c_bc = str(c.get('barcode') or "").strip()
+                    if not c_bc and c_sku.upper() in barcode_lookup:
+                        c_bc = barcode_lookup[c_sku.upper()]
+                    if c_bc and c_bc not in comp_barcodes:
+                        comp_barcodes.append(c_bc)
+                    comp_rows.append({
+                        "QTY": c.get('qty', 1),
+                        "SKU Satuan": c_sku if c_sku else "-",
+                        "Nama Produk": c.get('product_name', '-'),
+                        "Barcode": c_bc if c_bc else "-"
+                    })
+                
+                if barcode_master:
+                    st.write(f"**Barcode:** `{barcode_master}`")
+                elif comp_barcodes:
+                    st.write(f"**Barcode Produk:** `{' | '.join(comp_barcodes)}`")
+                else:
+                    st.write("**Barcode:** `-`")
                     
-                    comps = comps_by_parent.get(sku_code, [])
-                    
-                    comp_rows = []
-                    comp_barcodes = []
-                    for c in comps:
-                        c_sku = str(c.get('child_sku') or "").strip()
-                        c_bc = str(c.get('barcode') or "").strip()
-                        if not c_bc and c_sku.upper() in barcode_lookup:
-                            c_bc = barcode_lookup[c_sku.upper()]
-                        if c_bc and c_bc not in comp_barcodes:
-                            comp_barcodes.append(c_bc)
-                        comp_rows.append({
-                            "QTY": c.get('qty', 1),
-                            "SKU Satuan": c_sku if c_sku else "-",
-                            "Nama Produk": c.get('product_name', '-'),
-                            "Barcode": c_bc if c_bc else "-"
-                        })
-                    
-                    if barcode_master:
-                        st.write(f"**Barcode:** `{barcode_master}`")
-                    elif comp_barcodes:
-                        st.write(f"**Barcode Produk:** `{' | '.join(comp_barcodes)}`")
-                    else:
-                        st.write("**Barcode:** `-`")
-                        
-                    st.write(f"**Variasi:** {variasi_text}")
-                    st.write(f"**Isi Produk:** {isi_produk_text}")
-                    
-                    if comp_rows:
-                        st.write("**Rincian / Komposisi Produk:**")
-                        df_comp = pd.DataFrame(comp_rows)
-                        st.table(df_comp[["QTY", "SKU Satuan", "Nama Produk", "Barcode"]])
-                    else:
-                        st.info("SKU ini tidak memiliki rincian komponen bundling tambahan.")
-        else:
-            st.error(f"Tidak ditemukan data SKU atau paket bundling yang memuat kombinasi: **{label_query}**")
+                st.write(f"**Variasi:** {variasi_text}")
+                st.write(f"**Isi Produk:** {isi_produk_text}")
+                
+                if comp_rows:
+                    st.write("**Rincian / Komposisi Produk:**")
+                    df_comp = pd.DataFrame(comp_rows)
+                    st.table(df_comp[["QTY", "SKU Satuan", "Nama Produk", "Barcode"]])
+                else:
+                    st.info("SKU ini tidak memiliki rincian komponen bundling tambahan.")
 
 # --- TAB 2: DAFTAR SEMUA SKU ---
 with tab2:
@@ -683,3 +650,67 @@ with tab4:
                                 st.rerun()
                             except Exception as e:
                                 st.error(f"Gagal memperbarui data: {e}")
+
+# Script pengunci posisi (Sticky) seluruh bagian atas: Judul + Tab Menu + Kotak Pencarian Tab 1
+components.html("""
+<script>
+(function() {
+    const doc = window.parent.document;
+
+    function lockTopSections() {
+        const bgColor = window.parent.getComputedStyle(doc.body).backgroundColor || "#0e1117";
+        const topHeader = doc.querySelector('header[data-testid="stHeader"]');
+        const headerBottom = topHeader ? topHeader.getBoundingClientRect().height : 46;
+
+        // 1. Kunci Judul Utama
+        const titleEl = doc.querySelector('h1');
+        const titleWrapper = titleEl ? titleEl.closest('div[data-testid="stElementContainer"]') : null;
+        let currentTop = headerBottom;
+
+        if (titleWrapper) {
+            titleWrapper.style.position = "sticky";
+            titleWrapper.style.top = currentTop + "px";
+            titleWrapper.style.zIndex = "998";
+            titleWrapper.style.backgroundColor = bgColor;
+            titleWrapper.style.paddingTop = "6px";
+            titleWrapper.style.paddingBottom = "4px";
+            currentTop += titleWrapper.getBoundingClientRect().height;
+        }
+
+        // 2. Kunci Baris Tab Menu
+        const tabList = doc.querySelector('div[data-testid="stTabs"] div[role="tablist"]');
+        if (tabList) {
+            tabList.style.position = "sticky";
+            tabList.style.top = currentTop + "px";
+            tabList.style.zIndex = "997";
+            tabList.style.backgroundColor = bgColor;
+            tabList.style.paddingTop = "4px";
+            tabList.style.paddingBottom = "4px";
+            tabList.style.borderBottom = "1px solid #262730";
+            currentTop += tabList.getBoundingClientRect().height;
+        }
+
+        // 3. Kunci Seluruh Blok Pencarian Tab 1 (Teks, Produk 1-3, Reset, & Banner Ditemukan)
+        const anchor = doc.getElementById('sticky-tab1-header');
+        if (anchor) {
+            const searchBlock = anchor.closest('div[data-testid="stVerticalBlock"]');
+            if (searchBlock) {
+                searchBlock.style.position = "sticky";
+                searchBlock.style.top = currentTop + "px";
+                searchBlock.style.zIndex = "996";
+                searchBlock.style.backgroundColor = bgColor;
+                searchBlock.style.paddingTop = "8px";
+                searchBlock.style.paddingBottom = "10px";
+                searchBlock.style.borderBottom = "1px solid #262730";
+            }
+        }
+    }
+
+    lockTopSections();
+    setTimeout(lockTopSections, 300);
+    setTimeout(lockTopSections, 1000);
+    window.parent.addEventListener('resize', lockTopSections);
+    window.parent.addEventListener('scroll', lockTopSections, { passive: true });
+})();
+</script>
+""", height=0, width=0)
