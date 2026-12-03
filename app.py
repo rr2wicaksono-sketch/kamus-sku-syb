@@ -5,59 +5,21 @@ from supabase import create_client, Client
 
 st.set_page_config(page_title="Kamus SKU SYB", page_icon="📦", layout="centered")
 
-# CSS Native !important untuk mengunci 1 SET PENUH bagian atas (Judul + Tab Menu + Kotak Pencarian Tab 1)
+# CSS: Kunci area daftar hasil Tab 1 menjadi panel scroll mandiri agar 1 set header + tab + form pencarian diam total di atas
 st.markdown("""
 <style>
-/* 1. Kunci Judul Utama di paling atas */
-div[data-testid="stElementContainer"]:has(h1) {
-    position: fixed !important;
-    top: 3.1rem !important;
-    left: 50% !important;
-    transform: translateX(-50%) !important;
-    width: min(736px, 92vw) !important;
-    z-index: 1003 !important;
-    background-color: #0e1117 !important;
-    padding-top: 6px !important;
-    padding-bottom: 4px !important;
+/* Merapatkan jarak atas halaman agar 1 set header & form muat lega di layar */
+.block-container {
+    padding-top: 2.2rem !important;
+    padding-bottom: 1rem !important;
 }
 
-/* 2. Kunci Baris Tab Menu tepat di bawah Judul */
-div[data-testid="stTabs"] > div:first-child {
-    position: fixed !important;
-    top: 7.2rem !important;
-    left: 50% !important;
-    transform: translateX(-50%) !important;
-    width: min(736px, 92vw) !important;
-    z-index: 1002 !important;
-    background-color: #0e1117 !important;
-    padding-top: 4px !important;
-    padding-bottom: 4px !important;
-    border-bottom: 1px solid #262730 !important;
-}
-
-/* 3. Kunci Blok Pencarian Tab 1 (Kontainer ber-border pertama di Tab 1) tepat di bawah Tab Menu */
-div[data-testid="stTabs"] > div[role="tabpanel"]:first-of-type div[data-testid="stVerticalBlockBorderWrapper"]:first-of-type {
-    position: fixed !important;
-    top: 10.1rem !important;
-    left: 50% !important;
-    transform: translateX(-50%) !important;
-    width: min(736px, 92vw) !important;
-    z-index: 1001 !important;
-    background-color: #0e1117 !important;
+/* Panel hasil pencarian Tab 1 (kontainer ke-2 di dalam Tab 1) menjadi area scroll mandiri */
+div[data-testid="stTabs"] > div[role="tabpanel"]:first-of-type div[data-testid="stVerticalBlockBorderWrapper"]:nth-of-type(2) {
+    max-height: 54vh !important;
+    overflow-y: auto !important;
     border: none !important;
-    border-bottom: 1px solid #262730 !important;
-    border-radius: 0 !important;
-    padding: 8px 0 12px 0 !important;
-}
-
-/* 4. Beri ruang kosong di atas area daftar hasil Tab 1 agar mulai tepat di bawah 1 set yang terkunci */
-div[data-testid="stTabs"] > div[role="tabpanel"]:first-of-type {
-    padding-top: 23.5rem !important;
-}
-
-/* 5. Beri ruang kosong di atas Tab 2, 3, dan 4 agar mulai tepat di bawah Tab Menu */
-div[data-testid="stTabs"] > div[role="tabpanel"]:not(:first-of-type) {
-    padding-top: 7.5rem !important;
+    padding: 4px 6px 12px 2px !important;
 }
 </style>
 """, unsafe_allow_html=True)
@@ -189,8 +151,8 @@ def reset_search_fields():
 
 # --- TAB 1: CARI SKU ---
 with tab1:
-    # Kontainer ber-border pertama di Tab 1 -> otomatis dikunci mati di posisi atas oleh CSS
-    with st.container(border=True):
+    # Kontainer 1 (Tetap di atas bersama Judul & Tab Menu)
+    with st.container(border=False):
         st.write("Cari berdasarkan **Kode SKU**, **Barcode**, **Variasi**, atau kombinasi **Isi / Nama Produk**.")
         
         col_q1, col_reset = st.columns([5, 1])
@@ -222,13 +184,13 @@ with tab1:
         active_queries = [q for q in [query_1, query_2, query_3] if q]
         all_matches = []
         label_query = ""
+        comps_by_parent = {}
 
         if active_queries:
             all_skus_cached = get_all_skus_cached()
             all_comps_cached = get_all_components_cached()
             sku_dict = {item['sku_code']: item for item in all_skus_cached}
             
-            comps_by_parent = {}
             for c in all_comps_cached:
                 p_sku = c['parent_sku']
                 comps_by_parent.setdefault(p_sku, []).append(c)
@@ -253,54 +215,55 @@ with tab1:
             else:
                 st.error(f"Tidak ditemukan data SKU atau paket bundling yang memuat kombinasi: **{label_query}**")
 
-    # Daftar kartu hasil di bawah ini yang ikut ter-scroll
+    # Kontainer 2 (Area Scroll Khusus Daftar Hasil Pencarian)
     if active_queries and all_matches:
-        for item in all_matches:
-            sku_code = item['sku_code']
-            display_name = item['display_name']
-            barcode_master = str(item.get('barcode') or "").strip()
-            variasi_text, isi_produk_text = split_variasi_dan_isi(display_name)
-            
-            with st.expander(f"📦 **{sku_code}** - {display_name}", expanded=True if len(all_matches) <= 3 else False):
-                st.markdown(
-                    f"**Kode SKU:** <span style='background-color: #FFE600; color: #000000; font-weight: bold; padding: 2px 8px; border-radius: 4px; font-size: 1.05em;'>{sku_code}</span>",
-                    unsafe_allow_html=True
-                )
+        with st.container(border=True, height=450):
+            for item in all_matches:
+                sku_code = item['sku_code']
+                display_name = item['display_name']
+                barcode_master = str(item.get('barcode') or "").strip()
+                variasi_text, isi_produk_text = split_variasi_dan_isi(display_name)
                 
-                comps = comps_by_parent.get(sku_code, [])
-                
-                comp_rows = []
-                comp_barcodes = []
-                for c in comps:
-                    c_sku = str(c.get('child_sku') or "").strip()
-                    c_bc = str(c.get('barcode') or "").strip()
-                    if not c_bc and c_sku.upper() in barcode_lookup:
-                        c_bc = barcode_lookup[c_sku.upper()]
-                    if c_bc and c_bc not in comp_barcodes:
-                        comp_barcodes.append(c_bc)
-                    comp_rows.append({
-                        "QTY": c.get('qty', 1),
-                        "SKU Satuan": c_sku if c_sku else "-",
-                        "Nama Produk": c.get('product_name', '-'),
-                        "Barcode": c_bc if c_bc else "-"
-                    })
-                
-                if barcode_master:
-                    st.write(f"**Barcode:** `{barcode_master}`")
-                elif comp_barcodes:
-                    st.write(f"**Barcode Produk:** `{' | '.join(comp_barcodes)}`")
-                else:
-                    st.write("**Barcode:** `-`")
+                with st.expander(f"📦 **{sku_code}** - {display_name}", expanded=True if len(all_matches) <= 3 else False):
+                    st.markdown(
+                        f"**Kode SKU:** <span style='background-color: #FFE600; color: #000000; font-weight: bold; padding: 2px 8px; border-radius: 4px; font-size: 1.05em;'>{sku_code}</span>",
+                        unsafe_allow_html=True
+                    )
                     
-                st.write(f"**Variasi:** {variasi_text}")
-                st.write(f"**Isi Produk:** {isi_produk_text}")
-                
-                if comp_rows:
-                    st.write("**Rincian / Komposisi Produk:**")
-                    df_comp = pd.DataFrame(comp_rows)
-                    st.table(df_comp[["QTY", "SKU Satuan", "Nama Produk", "Barcode"]])
-                else:
-                    st.info("SKU ini tidak memiliki rincian komponen bundling tambahan.")
+                    comps = comps_by_parent.get(sku_code, [])
+                    
+                    comp_rows = []
+                    comp_barcodes = []
+                    for c in comps:
+                        c_sku = str(c.get('child_sku') or "").strip()
+                        c_bc = str(c.get('barcode') or "").strip()
+                        if not c_bc and c_sku.upper() in barcode_lookup:
+                            c_bc = barcode_lookup[c_sku.upper()]
+                        if c_bc and c_bc not in comp_barcodes:
+                            comp_barcodes.append(c_bc)
+                        comp_rows.append({
+                            "QTY": c.get('qty', 1),
+                            "SKU Satuan": c_sku if c_sku else "-",
+                            "Nama Produk": c.get('product_name', '-'),
+                            "Barcode": c_bc if c_bc else "-"
+                        })
+                    
+                    if barcode_master:
+                        st.write(f"**Barcode:** `{barcode_master}`")
+                    elif comp_barcodes:
+                        st.write(f"**Barcode Produk:** `{' | '.join(comp_barcodes)}`")
+                    else:
+                        st.write("**Barcode:** `-`")
+                        
+                    st.write(f"**Variasi:** {variasi_text}")
+                    st.write(f"**Isi Produk:** {isi_produk_text}")
+                    
+                    if comp_rows:
+                        st.write("**Rincian / Komposisi Produk:**")
+                        df_comp = pd.DataFrame(comp_rows)
+                        st.table(df_comp[["QTY", "SKU Satuan", "Nama Produk", "Barcode"]])
+                    else:
+                        st.info("SKU ini tidak memiliki rincian komponen bundling tambahan.")
 
 # --- TAB 2: DAFTAR SEMUA SKU ---
 with tab2:
