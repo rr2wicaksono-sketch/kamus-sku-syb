@@ -83,7 +83,6 @@ def get_all_components_cached():
 
 @st.cache_data(ttl=300)
 def get_satuan_options():
-    # Ambil SEMUA SKU yang bukan bundling (tidak berawalan BPO), termasuk SYB, PFF, dll.
     res = supabase.table("skus").select("sku_code, display_name, barcode").not_.like("sku_code", "BPO%").order("display_name").limit(5000).execute()
     options = ["-- Pilih Produk Satuan --"]
     mapping = {}
@@ -293,6 +292,17 @@ with tab2:
 with tab3:
     st.subheader("➕ Input SKU Master / Bundling Baru")
     
+    if "tab3_form_ver" not in st.session_state:
+        st.session_state["tab3_form_ver"] = 0
+        
+    f_ver = st.session_state["tab3_form_ver"]
+    
+    # Tampilkan notifikasi sukses jika baru saja menyimpan SKU
+    flash_t3 = st.session_state.pop("flash_msg_tab3", None)
+    if flash_t3:
+        st.success(f"✅ {flash_t3}")
+        st.toast(flash_t3, icon="✅")
+    
     if "auth_tab3" not in st.session_state:
         st.session_state.auth_tab3 = False
 
@@ -315,13 +325,21 @@ with tab3:
         suggested_sku = generate_next_sku(prefix)
         
         st.info(f"Saran Kode SKU Otomatis (Mengisi Urutan Kosong / Terbaru): **{suggested_sku}**")
-        new_sku = st.text_input("Kode SKU Utama*", value=suggested_sku, key=f"add_master_sku_{prefix}").strip().upper()
+        # Hanya kolom ini yang otomatis terisi saran SKU terbaru
+        new_sku = st.text_input(
+            "Kode SKU Utama*", 
+            value=suggested_sku, 
+            key=f"add_master_sku_{prefix}_{suggested_sku}_{f_ver}"
+        ).strip().upper()
         
         if not is_bundling:
-            new_satuan_name = st.text_input("Nama Produk Satuan*", key="add_satuan_name").strip()
-            new_barcode = st.text_input("Barcode Produk", key="add_satuan_barcode").strip()
+            new_satuan_name = st.text_input("Nama Produk Satuan*", value="", key=f"add_satuan_name_{f_ver}").strip()
+            new_barcode = st.text_input("Barcode Produk", value="", key=f"add_satuan_barcode_{f_ver}").strip()
             
-            if st.button("💾 Simpan SKU Satuan Baru", type="primary", use_container_width=True):
+            if flash_t3:
+                st.success(f"✅ {flash_t3}")
+            
+            if st.button("💾 Simpan SKU Satuan Baru", type="primary", use_container_width=True, key=f"btn_save_satuan_{f_ver}"):
                 if not new_sku or not new_satuan_name:
                     st.error("Kode SKU Utama dan Nama Produk Satuan WAJIB diisi!")
                 else:
@@ -332,6 +350,7 @@ with tab3:
                             "barcode": new_barcode
                         }).execute()
                         
+                        supabase.table("sku_components").delete().eq("parent_sku", new_sku).execute()
                         supabase.table("sku_components").insert([{
                             "parent_sku": new_sku,
                             "qty": 1,
@@ -340,14 +359,23 @@ with tab3:
                             "barcode": new_barcode
                         }]).execute()
                         
-                        st.success(f"Berhasil menyimpan SKU Satuan '{new_sku}'!")
+                        st.session_state["flash_msg_tab3"] = f"Berhasil menyimpan SKU Satuan '{new_sku}' ({new_satuan_name})!"
+                        st.session_state["tab3_form_ver"] += 1
                         st.cache_data.clear()
                         st.rerun()
                     except Exception as e:
                         st.error(f"Gagal menyimpan data: {e}")
         else:
-            new_variasi = st.text_input("Nama Variasi (Opsional, contoh: AHA250+MICELLAR WATE)", key="add_master_variasi").strip()
-            new_barcode = st.text_input("Barcode Master (Opsional)", key="add_master_barcode").strip()
+            new_variasi = st.text_input(
+                "Nama Variasi (Opsional, contoh: AHA250+MICELLAR WATE)", 
+                value="", 
+                key=f"add_master_variasi_{f_ver}"
+            ).strip()
+            new_barcode = st.text_input(
+                "Barcode Master (Opsional)", 
+                value="", 
+                key=f"add_master_barcode_{f_ver}"
+            ).strip()
             
             st.markdown("---")
             st.subheader("📦 Komposisi Produk Bundling (Max 7 Item)")
@@ -363,15 +391,16 @@ with tab3:
                         selected_prod = st.selectbox(
                             f"Pilih Produk Satuan {i} dari Database:", 
                             satuan_options, 
-                            key=f"add_drop_{i}"
+                            index=0,
+                            key=f"add_drop_{i}_{f_ver}"
                         )
                     with c_btn:
                         st.write(" ")
                         st.write(" ")
-                        def clear_add_slot(idx=i):
-                            st.session_state[f"add_drop_{idx}"] = "-- Pilih Produk Satuan --"
-                            st.session_state[f"add_qty_{idx}"] = 1
-                        st.button("🗑️ Kosongkan", key=f"btn_clr_add_{i}", on_click=clear_add_slot)
+                        def clear_add_slot(idx=i, ver=f_ver):
+                            st.session_state[f"add_drop_{idx}_{ver}"] = "-- Pilih Produk Satuan --"
+                            st.session_state[f"add_qty_{idx}_{ver}"] = 1
+                        st.button("🗑️ Kosongkan", key=f"btn_clr_add_{i}_{f_ver}", on_click=clear_add_slot)
 
                     auto_sku = ""
                     auto_name = ""
@@ -383,9 +412,9 @@ with tab3:
 
                     c1, c2 = st.columns([1, 4])
                     with c1:
-                        p_qty = st.number_input(f"QTY {i}", min_value=1, value=1, step=1, key=f"add_qty_{i}")
+                        p_qty = st.number_input(f"QTY {i}", min_value=1, value=1, step=1, key=f"add_qty_{i}_{f_ver}")
                     with c2:
-                        st.text_input(f"SKU Satuan {i} (Otomatis)", value=auto_sku, disabled=True, key=f"add_sku_dis_{i}")
+                        st.text_input(f"SKU Satuan {i} (Otomatis)", value=auto_sku, disabled=True, key=f"add_sku_dis_{i}_{auto_sku}_{f_ver}")
 
                     items_input.append({'qty': p_qty, 'sku': auto_sku, 'name': auto_name, 'barcode': auto_bc})
                     st.markdown("<hr style='margin: 5px 0;'>", unsafe_allow_html=True)
@@ -394,7 +423,10 @@ with tab3:
             if auto_isi_produk:
                 st.caption(f"Preview Kolom ISI PRODUK: **{auto_isi_produk}**")
             
-            if st.button("💾 Simpan SKU Bundling Baru", type="primary", use_container_width=True):
+            if flash_t3:
+                st.success(f"✅ {flash_t3}")
+            
+            if st.button("💾 Simpan SKU Bundling Baru", type="primary", use_container_width=True, key=f"btn_save_bundling_{f_ver}"):
                 if not new_sku or not items_input[0]['sku']:
                     st.error("Kode SKU Utama dan Produk 1 WAJIB dipilih!")
                 else:
@@ -410,6 +442,8 @@ with tab3:
                             "barcode": new_barcode
                         }).execute()
                         
+                        supabase.table("sku_components").delete().eq("parent_sku", new_sku).execute()
+                        
                         comps = []
                         for item in items_input:
                             if item['sku']:
@@ -424,7 +458,8 @@ with tab3:
                         if comps:
                             supabase.table("sku_components").insert(comps).execute()
                         
-                        st.success(f"Berhasil menyimpan SKU Bundling '{new_sku}'!")
+                        st.session_state["flash_msg_tab3"] = f"Berhasil menyimpan SKU Bundling '{new_sku}' ke database!"
+                        st.session_state["tab3_form_ver"] += 1
                         st.cache_data.clear()
                         st.rerun()
                     except Exception as e:
@@ -433,6 +468,11 @@ with tab3:
 # --- TAB 4: EDIT & HAPUS SKU ---
 with tab4:
     st.subheader("✏️ Edit / 🗑️ Hapus SKU")
+    
+    flash_t4 = st.session_state.pop("flash_msg_tab4", None)
+    if flash_t4:
+        st.success(f"✅ {flash_t4}")
+        st.toast(flash_t4, icon="✅")
     
     if "auth_tab4" not in st.session_state:
         st.session_state.auth_tab4 = False
@@ -516,7 +556,7 @@ with tab4:
                                 supabase.table("sku_components").delete().eq("parent_sku", selected_sku).execute()
                                 supabase.table("skus").delete().eq("sku_code", selected_sku).execute()
                                 
-                                st.success(f"Berhasil menghapus SKU '{selected_sku}' dari database!")
+                                st.session_state["flash_msg_tab4"] = f"Berhasil menghapus SKU '{selected_sku}' dari database!"
                                 st.cache_data.clear()
                                 st.session_state[f"confirm_delete_{selected_sku}"] = False
                                 st.rerun()
@@ -580,7 +620,7 @@ with tab4:
                             with c1:
                                 e_qty = st.number_input(f"QTY {i}", min_value=1, value=int(existing_comp.get('qty', 1)), step=1, key=f"e_qty_{selected_sku}_{i}")
                             with c2:
-                                st.text_input(f"SKU Satuan {i} (Otomatis)", value=e_auto_sku, disabled=True, key=f"e_sku_dis_{selected_sku}_{i}")
+                                st.text_input(f"SKU Satuan {i} (Otomatis)", value=e_auto_sku, disabled=True, key=f"e_sku_dis_{selected_sku}_{i}_{e_auto_sku}")
 
                             edit_items.append({'qty': e_qty, 'sku': e_auto_sku, 'name': e_auto_name, 'barcode': e_auto_bc})
                             st.markdown("<hr style='margin: 5px 0;'>", unsafe_allow_html=True)
@@ -611,7 +651,7 @@ with tab4:
                                 if new_comps:
                                     supabase.table("sku_components").insert(new_comps).execute()
                                     
-                                st.success(f"Berhasil memperbarui SKU '{selected_sku}'!")
+                                st.session_state["flash_msg_tab4"] = f"Berhasil memperbarui SKU '{selected_sku}'!"
                                 st.cache_data.clear()
                                 st.session_state[f"show_edit_form_{selected_sku}"] = False
                                 st.rerun()
